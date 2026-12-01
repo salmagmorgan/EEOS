@@ -28,7 +28,7 @@ describe('one-click email links', () => {
   it('builds a mailto link that round-trips subject, body and recipients', () => {
     const url = new URL(mailtoLink(mail));
     expect(url.protocol).toBe('mailto:');
-    expect(url.pathname).toBe('lina@tbc.test,omar@tbc.test,sam@tbc.test');
+    expect(decodeURIComponent(url.pathname)).toBe('lina@tbc.test; omar@tbc.test; sam@tbc.test');
     expect(url.searchParams.get('cc')).toBe('pmo@tbc.test');
     expect(url.searchParams.get('subject')).toBe('New project commissioned: Brand & Growth');
     expect(url.searchParams.get('body')!.replace(/\r\n/g, '\n')).toBe(mail.body);
@@ -36,7 +36,7 @@ describe('one-click email links', () => {
   it('builds an Outlook on the web compose link', () => {
     const url = new URL(outlookWebLink(mail));
     expect(url.origin + url.pathname).toBe('https://outlook.office.com/mail/deeplink/compose');
-    expect(url.searchParams.get('to')).toBe('lina@tbc.test,omar@tbc.test,sam@tbc.test');
+    expect(url.searchParams.get('to')).toBe('lina@tbc.test; omar@tbc.test; sam@tbc.test');
     expect(url.searchParams.get('cc')).toBe('pmo@tbc.test');
     expect(url.searchParams.get('body')).toBe(mail.body);
   });
@@ -79,7 +79,7 @@ describe('sending from the planning mailbox', () => {
   it('opens Outlook on the web inside that mailbox', () => {
     const url = new URL(outlookWebLink(fromPlanning));
     expect(url.pathname).toBe('/mail/planning%40tbc.test/deeplink/compose');
-    expect(url.searchParams.get('to')).toBe('lina@tbc.test,omar@tbc.test');
+    expect(url.searchParams.get('to')).toBe('lina@tbc.test; omar@tbc.test');
     expect(new URL(outlookWebLink({ ...fromPlanning, from: null })).pathname).toBe('/mail/deeplink/compose');
     expect(emailAsText(fromPlanning).startsWith('From: planning@tbc.test\nTo: lina@tbc.test; omar@tbc.test')).toBe(true);
   });
@@ -103,9 +103,23 @@ describe('template fields are forgiving', () => {
   it('builds an Outlook app link', () => {
     const url = new URL(outlookAppLink(mail));
     expect(url.protocol).toBe('ms-outlook:');
-    expect(url.searchParams.get('to')).toBe('lina@tbc.test,omar@tbc.test,sam@tbc.test');
+    expect(url.searchParams.get('to')).toBe('lina@tbc.test; omar@tbc.test; sam@tbc.test');
     expect(url.searchParams.get('subject')).toBe('New project commissioned: Brand & Growth');
     expect(url.searchParams.get('body')).toBe(mail.body);
+  });
+});
+
+describe('recipient separators', () => {
+  it('separates every address with "; " in all Outlook links (never a bare comma)', () => {
+    const many = { ...mail, cc: ['pmo@tbc.test', 'ceo@tbc.test'], from: 'planningcommittee@tbc.test' };
+    const links = [mailtoLink(many), outlookWebLink(many), outlookAppLink(many)];
+    for (const l of links) {
+      const u = new URL(l);
+      const to = u.protocol === 'mailto:' ? decodeURIComponent(u.pathname) : u.searchParams.get('to')!;
+      expect(to.split('; ')).toEqual(['lina@tbc.test', 'omar@tbc.test', 'sam@tbc.test']);
+      expect(u.searchParams.get('cc')).toBe('pmo@tbc.test; ceo@tbc.test');
+      expect(l).not.toMatch(/tbc\.test,/);
+    }
   });
 });
 

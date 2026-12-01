@@ -117,7 +117,11 @@ export function buildProjectEmail(
   return { subject: fill(settings.subject, fields), body: fill(settings.body, fields), to, cc, from, missing, fields };
 }
 
-/* One-click sending from the person's own mail app: links that open a ready-made email. */
+/* One-click sending from the person's own mail app: links that open a ready-made email.
+   Recipients are separated with "; " — the separator every Outlook accepts. Classic Outlook rejects a
+   comma-separated list (a@x.com,b@x.com) as one invalid address unless a non-default option is on. */
+export const RECIPIENT_SEPARATOR = '; ';
+const addrs = (list: string[]) => list.join(RECIPIENT_SEPARATOR);
 const q = (params: Record<string, string>) =>
   Object.entries(params).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 
@@ -125,7 +129,7 @@ const q = (params: Record<string, string>) =>
 export function mailtoLink(m: Pick<ProjectEmail, 'to' | 'cc' | 'subject' | 'body'>): string {
   const to = m.to.length ? m.to : m.cc;
   const cc = m.to.length ? m.cc : [];
-  return `mailto:${to.join(',')}?${q({ cc: cc.join(','), subject: m.subject, body: m.body.replace(/\r?\n/g, '\r\n') })}`;
+  return `mailto:${to.join(';%20')}?${q({ cc: addrs(cc), subject: m.subject, body: m.body.replace(/\r?\n/g, '\r\n') })}`;
 }
 
 /** Opens a new message in the Outlook app on iPhone / iPad / Android (community-documented
@@ -133,7 +137,7 @@ export function mailtoLink(m: Pick<ProjectEmail, 'to' | 'cc' | 'subject' | 'body
 export function outlookAppLink(m: Pick<ProjectEmail, 'to' | 'cc' | 'subject' | 'body'>): string {
   const to = m.to.length ? m.to : m.cc;
   const cc = m.to.length ? m.cc : [];
-  return `ms-outlook://compose?${q({ to: to.join(','), cc: cc.join(','), subject: m.subject, body: m.body })}`;
+  return `ms-outlook://compose?${q({ to: addrs(to), cc: addrs(cc), subject: m.subject, body: m.body })}`;
 }
 
 /** Opens a new message in Outlook on the web (Microsoft 365). With `from`, the message is composed
@@ -143,7 +147,7 @@ export function outlookWebLink(m: Pick<ProjectEmail, 'to' | 'cc' | 'subject' | '
   const to = m.to.length ? m.to : m.cc;
   const cc = m.to.length ? m.cc : [];
   const mailbox = m.from ? `${encodeURIComponent(m.from)}/` : '';
-  return `https://outlook.office.com/mail/${mailbox}deeplink/compose?${q({ to: to.join(','), cc: cc.join(','), subject: m.subject, body: m.body })}`;
+  return `https://outlook.office.com/mail/${mailbox}deeplink/compose?${q({ to: addrs(to), cc: addrs(cc), subject: m.subject, body: m.body })}`;
 }
 
 /** Plain-text version for copying into any mail app. */
