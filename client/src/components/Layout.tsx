@@ -194,7 +194,7 @@ function UserMenu() {
 }
 
 export function Layout() {
-  const { data, live, canEdit, act, refresh, user, viewerView, previewingViewer, setPreviewingViewer, canSee } = useWorkspace();
+  const { data, live, canEdit, act, refresh, user, viewerView, previewingViewer, setPreviewingViewer, canSee, myTalentId, setPreviewTalentId, model } = useWorkspace();
   const loc = useLocation();
   const navigate = useNavigate();
   const outdated = useNewVersion();
@@ -220,7 +220,7 @@ export function Layout() {
             <button className="icon-btn" title="Refresh" onClick={async () => { setSpin(true); await refresh(); setTimeout(() => setSpin(false), 600); }}><span className={spin ? 'spin' : ''} style={{ display: 'inline-block' }}>🔄</span></button>
             {canEdit && <button className="icon-btn" title="Undo your last change" onClick={() => act(() => api.post('/audit/undo-last'), 'Your last change was undone')}>↩️</button>}
             <Search />
-            <Notifications />
+            {!viewerView && <Notifications />}
             <UserMenu />
           </div>
         </header>
@@ -240,7 +240,12 @@ export function Layout() {
             </div>
           )}
           {previewingViewer && (
-            <div className="viewer-banner preview">👁 <b>Viewer preview</b> — this is exactly what viewers see: 5 pages, read-only.
+            <div className="viewer-banner preview">
+              <span>👁 <b>Viewer preview</b> — 5 pages, read-only, and only this person’s own capacity:</span>
+              <select className="inline-input" value={myTalentId ?? ''} onChange={(x) => setPreviewTalentId(x.target.value || null)} aria-label="Preview as">
+                <option value="">— choose a person —</option>
+                {model.talents.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
               <button className="btn btn-sm" onClick={() => { setPreviewingViewer(false); navigate('/'); }}>Exit preview</button>
             </div>
           )}

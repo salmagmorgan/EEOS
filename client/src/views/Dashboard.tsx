@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Bars, Donut, Heatmap, LineChart, StageStrip } from '../components/charts';
-import { EngagementListModal, TalentListModal, TalentModal } from '../components/modals';
-import { Card, Empty, useModal } from '../components/ui';
+import { EngagementListModal, EngagementModal, TalentListModal, TalentModal } from '../components/modals';
+import { Card, Empty, ListRow, Stat, statusColor, useModal } from '../components/ui';
 import { stageLabel } from '../../../shared/schedule';
 import { useGo, useModel, useWorkspace } from '../lib/workspace';
 
@@ -16,7 +16,7 @@ export const UTIL_BUCKETS = [
 export default function Dashboard() {
   const m = useModel();
   const nav = useGo();
-  const { canSee, viewerView } = useWorkspace();
+  const { canSee, viewerView, myTalentId } = useWorkspace();
   const link = (to: string, label: string) => (canSee(to) ? <span style={{ cursor: 'pointer' }} onClick={() => nav(to)}>{label}</span> : undefined);
   const modal = useModal();
   const years = m.trendYears();
@@ -39,7 +39,7 @@ export default function Dashboard() {
   return (
     <>
       <div className="kpi-grid">
-        {kpis.map((k) => (
+        {kpis.filter((k) => !viewerView || !['Over Capacity', 'Hiring Gaps'].includes(k.label)).map((k) => (
           <div key={k.label} className="card kpi-card" style={{ cursor: canSee(k.to) ? 'pointer' : 'default' }} onClick={() => nav(k.to)}>
             <div className="kpi-label">{k.label}</div>
             <div className="kpi-row"><div className="kpi-value">{k.value}</div><div className={'kpi-icon' + (k.danger ? ' danger' : '')}>{k.icon}</div></div>
@@ -47,6 +47,7 @@ export default function Dashboard() {
           </div>
         ))}
       </div>
+      {viewerView ? <ViewerDashboard year={year} setYear={setYear} years={years} trend={trend} stageCounts={stageCounts} myTalentId={myTalentId} /> : <>
       <div className="row-3">
         <Card title="Utilization trend by month" sub={<select className="inline-input" value={year} onChange={(e) => setYear(Number(e.target.value))}>{years.map((y) => <option key={y}>{y}</option>)}</select>}>
           <LineChart labels={trend.map((x) => x.label)} series={[{ name: `Firm utilization ${year}`, color: '#6C68D6', data: trend.map((x) => x.value) }]} />
@@ -87,17 +88,60 @@ export default function Dashboard() {
           ) : <Empty>Every active engagement has a team — no staffing gaps.</Empty>}
         </Card>
       </div>
-      {!viewerView && <MeetingPanel />}
+      <MeetingPanel />
       <div className="row-2">
         <Card title="Utilization heatmap — busiest people" sub={link('/traffic/capacity', 'All talents →')}>
           <div className="table-wrap"><Heatmap model={m} talents={featured} onPick={(id) => modal.open(<TalentModal id={id} />)} /></div>
         </Card>
-        <Card title={viewerView ? 'Go to' : 'Quick actions'}>
+        <Card title="Quick actions">
           <div className="qa-grid">
-            {(viewerView
-              ? [['📊', 'Engagement status', '/engagements/status'], ['🔄', 'Engagement lifecycle', '/engagements/lifecycle'], ['👥', 'Talent directory', '/talents'], ['◔', 'Capacity intelligence', '/traffic/capacity']]
-              : [['＋', 'New engagement', '/engagements/new'], ['🔁', 'Team suggestions', '/engagements/suggestions'], ['📅', 'Capacity planner', '/traffic/planner'], ['◔', 'Utilization & burnout', '/traffic/monitor'], ['✨', 'Ask the Copilot', '/copilot'], ['⬇', 'Export data', '/reports/export']]
-            ).map(([ic, label, to]) => (
+            {[['＋', 'New engagement', '/engagements/new'], ['🔁', 'Team suggestions', '/engagements/suggestions'], ['📅', 'Capacity planner', '/traffic/planner'], ['◔', 'Utilization & burnout', '/traffic/monitor'], ['✨', 'Ask the Copilot', '/copilot'], ['⬇', 'Export data', '/reports/export']].map(([ic, label, to]) => (
+              <button key={to} className="qa-btn" onClick={() => nav(to)}><div className="qic">{ic}</div>{label}</button>
+            ))}
+          </div>
+        </Card>
+      </div>
+      </>}
+    </>
+  );
+}
+
+/** Viewers' dashboard: firm-level trends and their own capacity — no other person's workload. */
+function ViewerDashboard({ year, setYear, years, trend, stageCounts, myTalentId }: {
+  year: number; setYear: (y: number) => void; years: number[]; trend: { label: string; value: number | null }[]; stageCounts: Record<string, number>; myTalentId: string | null;
+}) {
+  const m = useModel();
+  const nav = useGo();
+  const modal = useModal();
+  const me = myTalentId ? m.talent(myTalentId) : undefined;
+  const mine = me ? m.active.filter((e) => m.involves(e, me.id)) : [];
+  return (
+    <>
+      <div className="row-2">
+        <Card title="Utilization trend by month" sub={<select className="inline-input" value={year} onChange={(e) => setYear(Number(e.target.value))}>{years.map((y) => <option key={y}>{y}</option>)}</select>}>
+          <LineChart labels={trend.map((x) => x.label)} series={[{ name: `Firm utilization ${year}`, color: '#6C68D6', data: trend.map((x) => x.value) }]} />
+          <div className="small muted">Firm-wide; future months are projected.</div>
+        </Card>
+        <Card title="My capacity" sub={<span style={{ cursor: 'pointer' }} onClick={() => nav('/traffic/capacity')}>Details →</span>}>
+          {me ? (
+            <>
+              <div className="stat-strip">
+                <Stat value={me.util + '%'} label={me.utilStatus} color={statusColor(me.utilStatus)} />
+                <Stat value={`${me.engagementCount} / ${me.projectCapacity}`} label="Engagements / capacity" />
+              </div>
+              {mine.length ? mine.map((e) => <ListRow key={e.id} icon="💼" title={e.name} desc={`${e.client} · ${stageLabel(e.stage)}`} right={<span className="tag tag-neutral">{m.allocationPct(me.id, e)}%</span>} onClick={() => modal.open(<EngagementModal id={e.id} />)} />)
+                : <Empty>You’re not on an active engagement right now.</Empty>}
+            </>
+          ) : <Empty>Your sign-in isn’t linked to a talent profile yet — ask an admin (Settings → Users).</Empty>}
+        </Card>
+      </div>
+      <div className="row-2">
+        <Card title="Engagements by lifecycle stage" sub={<span style={{ cursor: 'pointer' }} onClick={() => nav('/engagements/lifecycle')}>Lifecycle →</span>}>
+          <StageStrip counts={stageCounts} onPick={(id) => modal.open(<EngagementListModal title={`In stage: ${stageLabel(id)}`} ids={m.active.filter((e) => e.stage === id).map((e) => e.id)} />)} />
+        </Card>
+        <Card title="Go to">
+          <div className="qa-grid">
+            {[['📊', 'Engagement status', '/engagements/status'], ['🔄', 'Engagement lifecycle', '/engagements/lifecycle'], ['👤', 'My profile', '/talents'], ['◔', 'My capacity', '/traffic/capacity']].map(([ic, label, to]) => (
               <button key={to} className="qa-btn" onClick={() => nav(to)}><div className="qic">{ic}</div>{label}</button>
             ))}
           </div>

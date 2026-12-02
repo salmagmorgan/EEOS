@@ -6,12 +6,13 @@ import { Avatar, Card, Empty, PageHead, Tag, statusClass, statusColor, useModal 
 import { useWorkspace } from '../lib/workspace';
 
 export default function TalentDirectory() {
-  const { model: m, canEdit } = useWorkspace();
+  const { model: m, canEdit, viewerView, myTalentId } = useWorkspace();
   const modal = useModal();
   const [q, setQ] = useState('');
   const [dept, setDept] = useState('');
   const [sector, setSector] = useState('');
   const [status, setStatus] = useState('');
+  if (viewerView) return <MyProfile id={myTalentId} />;
   const rows = m.talents.filter((t) => (!q || (t.name + ' ' + t.title).toLowerCase().includes(q.toLowerCase())) && (!dept || t.department === dept) && (!sector || t.sectors.includes(sector)) && (!status || t.utilStatus === status));
   return (
     <>
@@ -43,5 +44,45 @@ export default function TalentDirectory() {
         </div>
       </Card>
     </>
+  );
+}
+
+/** Viewers: only their own profile. */
+function MyProfile({ id }: { id: string | null }) {
+  const { model: m } = useWorkspace();
+  const modal = useModal();
+  const t = id ? m.talent(id) : undefined;
+  return (
+    <>
+      <PageHead title="My profile" desc="Your role, your engagements and your capacity. Click your row for your weight on each project." />
+      {t ? (
+        <Card>
+          <div className="table-wrap">
+            <table className="data">
+              <thead><tr><th>Talent</th><th>Title</th><th>Department</th><th>Engagements / capacity</th><th>Utilization</th><th>Status</th><th>Sectors</th></tr></thead>
+              <tbody>
+                <tr onClick={() => modal.open(<TalentModal id={t.id} />)}>
+                  <td><div className="row" style={{ flexWrap: 'nowrap' }}><Avatar text={t.initials} />{t.name}</div></td>
+                  <td>{t.title}</td><td><Tag className="tag-neutral">{t.department}</Tag></td>
+                  <td>{t.engagementCount} / {t.projectCapacity}</td>
+                  <td><b style={{ color: statusColor(t.utilStatus) }}>{t.util}%</b></td>
+                  <td><Tag className={statusClass(t.utilStatus)}>{t.utilStatus}</Tag></td>
+                  <td className="small muted">{t.sectors.join(', ')}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : <NotLinked />}
+    </>
+  );
+}
+
+export function NotLinked() {
+  const { previewingViewer } = useWorkspace();
+  return (
+    <Card><Empty>{previewingViewer
+      ? 'Choose a person in the “Viewer preview” bar above to see their view.'
+      : 'Your sign-in isn’t linked to a talent profile yet. Ask an admin to link it (Settings → Users), or to add your work email to your talent record.'}</Empty></Card>
   );
 }

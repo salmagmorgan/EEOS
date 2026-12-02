@@ -18,6 +18,9 @@ interface WorkspaceCtx {
   setPreviewingViewer: (on: boolean) => void;
   /** Whether this person may open a page (path). */
   canSee: (path: string) => boolean;
+  /** In the viewer view: the talent profile whose capacity is shown (the viewer's own; chosen when previewing). */
+  myTalentId: string | null;
+  setPreviewTalentId: (id: string | null) => void;
   model: Model;
   data: WorkspaceData;
   live: boolean;
@@ -49,6 +52,11 @@ export function WorkspaceProvider({ user, setUser, children }: { user: User; set
     try { if (on) sessionStorage.setItem('eeos.previewViewer', '1'); else sessionStorage.removeItem('eeos.previewViewer'); } catch { /* private mode */ }
   }, []);
   const viewerView = user.role === 'viewer' || previewingViewer;
+  const [previewTalentId, setPreviewTalentIdState] = useState<string | null>(() => { try { return sessionStorage.getItem('eeos.previewTalent'); } catch { return null; } });
+  const setPreviewTalentId = useCallback((id: string | null) => {
+    setPreviewTalentIdState(id);
+    try { if (id) sessionStorage.setItem('eeos.previewTalent', id); else sessionStorage.removeItem('eeos.previewTalent'); } catch { /* private mode */ }
+  }, []);
   const canSee = useCallback((path: string) => !viewerView || viewerCanSee(path), [viewerView]);
   const query = useQuery({ queryKey: ['workspace'], queryFn: () => api.get<WorkspaceData>('/workspace'), staleTime: 60_000 });
 
@@ -100,7 +108,8 @@ export function WorkspaceProvider({ user, setUser, children }: { user: User; set
   if (!model || !query.data) return <div className="empty-state">Loading EEOS…</div>;
 
   return (
-    <Ctx.Provider value={{ user, canEdit: !viewerView && user.role !== 'viewer', isAdmin: !viewerView && user.role === 'admin', viewerView, previewingViewer, setPreviewingViewer, canSee, model, data: query.data, live, act, refresh, setUser }}>
+    <Ctx.Provider value={{ user, canEdit: !viewerView && user.role !== 'viewer', isAdmin: !viewerView && user.role === 'admin', viewerView, previewingViewer, setPreviewingViewer, canSee,
+      myTalentId: previewingViewer ? (previewTalentId ?? query.data.me?.talentId ?? null) : (query.data.me?.talentId ?? null), setPreviewTalentId, model, data: query.data, live, act, refresh, setUser }}>
       {children}
     </Ctx.Provider>
   );

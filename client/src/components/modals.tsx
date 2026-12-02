@@ -182,7 +182,7 @@ function Financials({ e, editable }: { e: Engagement; editable: boolean }) {
 }
 
 function TeamTab({ e, editable }: { e: Engagement; editable: boolean }) {
-  const { model, act } = useWorkspace();
+  const { model, act, viewerView, myTalentId } = useWorkspace();
   const [team, setTeam] = useState({ leadId: e.leadId, teamIds: e.teamIds, supervisorId: e.supervisorId });
   const members = model.members(e);
   return (
@@ -191,7 +191,7 @@ function TeamTab({ e, editable }: { e: Engagement; editable: boolean }) {
       {members.map((tid) => (
         <ListRow key={tid} icon={model.talentById.get(tid)?.initials ?? '?'} title={model.name(tid)}
           desc={tid === e.leadId ? 'Lead' : tid === e.supervisorId ? 'Supervisor' : 'Team member'}
-          right={<span className="tag tag-neutral">{model.allocationPct(tid, e)}%{e.allocationOverrides[tid] !== undefined ? ' ✋' : ''}</span>} />
+          right={viewerView && tid !== myTalentId ? undefined : <span className="tag tag-neutral">{model.allocationPct(tid, e)}%{e.allocationOverrides[tid] !== undefined ? ' ✋' : ''}</span>} />
       ))}
       <div className="row" style={{ marginTop: 10 }}>
         <span className="small muted">Workload tier:</span>
@@ -477,11 +477,21 @@ export function EditTalentModal({ id }: { id: string }) {
 }
 
 export function TalentModal({ id }: { id: string }) {
-  const { model, canEdit, act } = useWorkspace();
+  const { model, canEdit, act, viewerView, myTalentId } = useWorkspace();
   const modal = useModal();
   const t = model.talent(id);
   const [override, setOverride] = useState('');
   const [reason, setReason] = useState('');
+  // Viewers see only their own capacity: anyone else is name, title and department.
+  if (viewerView && id !== myTalentId) {
+    const o = model.talentById.get(id);
+    return (
+      <ModalFrame title={o?.name ?? 'Talent'}>
+        {o ? <div className="profile-header"><div className="profile-avatar">{o.initials}</div><div><div style={{ fontWeight: 700, fontSize: 15 }}>{o.name}</div><div className="muted" style={{ fontSize: 12 }}>{o.title} · {o.department}</div></div></div> : 'Not found.'}
+        <div className="small muted" style={{ marginTop: 10 }}>Viewers see only their own capacity.</div>
+      </ModalFrame>
+    );
+  }
   if (!t) {
     const raw = model.talentById.get(id);
     return <ModalFrame title={raw?.name ?? 'Talent'}>{raw ? `${raw.name} is ${raw.status === 'alumni' ? 'a former team member' : 'removed from the roster'} — see Talent Trajectory for history.` : 'Not found.'}</ModalFrame>;

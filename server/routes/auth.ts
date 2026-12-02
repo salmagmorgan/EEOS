@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  talentLink,
   SESSION_COOKIE, clearLoginFailures, createSession, createUser, destroySession, destroyUserSessions, findUserByEmail,
   getUserRow, hashPassword, listUsers, loginThrottled, recordLoginFailure, requireRole, userFromRow, validatePassword, verifyPassword,
 } from '../auth.js';
-import { type DB, run } from '../db.js';
+import { type DB, one, run } from '../db.js';
 import { HttpError } from '../store.js';
 import { me, parse, route } from './util.js';
 
@@ -55,7 +56,10 @@ export function authRoutes(db: DB, opts: { cookieSecure: boolean }): Router {
   }));
 
   // ---- user management (admins) ----
-  r.get('/users', requireRole('admin'), route(async () => ({ users: await listUsers(db) })));
+  r.get('/users', requireRole('admin'), route(async () => {
+    const users = await listUsers(db);
+    return { users: await Promise.all(users.map(async (u) => ({ ...u, link: await talentLink(db, u) }))) };
+  }));
 
   r.post('/users', requireRole('admin'), route(async (req) => {
     const body = parse(z.object({ name: z.string().trim().min(1), email: z.string().email(), role: roleSchema, password: z.string() }), req.body);
@@ -66,7 +70,7 @@ export function authRoutes(db: DB, opts: { cookieSecure: boolean }): Router {
   }));
 
   r.patch('/users/:id', requireRole('admin'), route(async (req) => {
-    const body = parse(z.object({ role: roleSchema.optional(), disabled: z.boolean().optional(), password: z.string().optional(), name: z.string().trim().min(1).optional() }), req.body);
+    const body = parse(z.object({ role: roleSchema.optional(), disabled: z.boolean().optional(), password: z.string().optional(), name: z.string().trim().min(1).optional(), talentId: z.string().max(60).nullable().optional() }), req.body);
     const id = req.params.id;
     if (!(await getUserRow(db, id))) throw new HttpError(404, 'User not found.');
     if (id === me(req).id && (body.disabled || (body.role && body.role !== 'admin'))) throw new HttpError(400, "You can't demote or disable your own account.");
@@ -76,6 +80,10 @@ export function authRoutes(db: DB, opts: { cookieSecure: boolean }): Router {
     }
     if (body.role) await run(db, 'UPDATE users SET role=? WHERE id=?', [body.role, id]);
     if (body.name) await run(db, 'UPDATE users SET name=? WHERE id=?', [body.name, id]);
+    if (body.talentId !== undefined) {
+      if (body.talentId && !(await one(db, 'SELECT id FROM talents WHERE id=?', [body.talentId]))) throw new HttpError(400, 'That talent profile does not exist.');
+      await run(db, 'UPDATE users SET talent_id=? WHERE id=?', [body.talentId || null, id]);
+    }
     if (body.disabled !== undefined) {
       await run(db, 'UPDATE users SET disabled=? WHERE id=?', [body.disabled ? 1 : 0, id]);
       if (body.disabled) await destroyUserSessions(db, id);

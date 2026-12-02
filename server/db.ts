@@ -297,6 +297,8 @@ const MIGRATIONS: (string | { sqlite: string; postgres: string })[] = [
   );
   CREATE INDEX IF NOT EXISTS milestones_engagement ON milestones(engagement_id)
   `,
+  // 6: link a sign-in to a talent profile (viewers see only their own capacity).
+  `ALTER TABLE users ADD COLUMN talent_id TEXT`,
 ];
 
 /** Postgres flavour of the schema: same tables and columns, Postgres types. */

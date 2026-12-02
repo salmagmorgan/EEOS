@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { buildModel } from '../../shared/engine.js';
 import { stageLabel, toCsv } from '../../shared/schedule.js';
 import type { SeedFile } from '../../shared/types.js';
-import { requireRole } from '../auth.js';
+import { requireRole, talentLink } from '../auth.js';
 import { type DB, loadSeed } from '../db.js';
 import { HttpError, auditPeople, lastUndoable, listAudit, readVersion, readWorkspace, undo } from '../store.js';
 import { parse, route, me } from './util.js';
@@ -14,10 +14,21 @@ export function workspaceRoutes(db: DB, opts: { demoSeedPath: string }): Router 
   const viewer = requireRole('viewer');
 
   // Viewers get only what their pages show: no meeting notes, milestones or financials.
+  // Viewers see only their own capacity: other people's personal details are left out.
   r.get('/workspace', viewer, route(async (req) => {
     const w = await readWorkspace(db);
-    if (req.user?.role !== 'viewer') return w;
-    return { ...w, meetingNotes: [], milestones: [], engagements: w.engagements.map((e) => ({ ...e, price: null, cost: null })) };
+    const meLink = await talentLink(db, me(req));
+    if (req.user?.role !== 'viewer') return { ...w, me: meLink };
+    const mine = meLink.talentId;
+    return {
+      ...w,
+      me: meLink,
+      meetingNotes: [],
+      milestones: [],
+      engagements: w.engagements.map((e) => ({ ...e, price: null, cost: null })),
+      talents: w.talents.map((t) => (t.id === mine ? t : { ...t, email: null, utilOverride: null, flag: null })),
+      trajectory: w.trajectory.filter((x) => mine && x.talentId === mine),
+    };
   }));
   // Cheap change check the web app polls to pick up teammates' edits.
   r.get('/version', viewer, route(() => readVersion(db)));

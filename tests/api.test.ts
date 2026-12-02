@@ -46,7 +46,7 @@ describe.each([
   }, 60_000);
 
   it('loads the seed with insertion order and types intact', async () => {
-    const w = (await viewer.get('/api/workspace').expect(200)).body;
+    const w = (await admin.get('/api/workspace').expect(200)).body;
     const seed = JSON.parse(fs.readFileSync('server/seed/demo-seed.json', 'utf8'));
     expect(w.talents.map((t: { id: string }) => t.id)).toEqual(seed.talents.map((t: { id: string }) => t.id));
     expect(w.engagements).toHaveLength(seed.engagements.length);
@@ -273,6 +273,37 @@ describe.each([
     await viewer.get(`/api/engagements/${w.engagements[0].id}/notify`).expect(403);
     await viewer.get('/api/version').expect(200);
     await viewer.get('/api/auth/me').expect(200);
+  });
+
+  it('links a viewer to their talent profile and sends only their own personal details', async () => {
+    const H = { 'X-EEOS': '1' };
+    let w = (await viewer.get('/api/workspace').expect(200)).body;
+    expect(w.me).toEqual({ talentId: null, how: null });
+    expect(w.trajectory).toEqual([]);
+    const full = (await admin.get('/api/workspace').expect(200)).body;
+    const withHistory = full.trajectory.find((r: { talentId: string | null }) => r.talentId)?.talentId as string;
+    const target = full.talents.find((t: { id: string }) => t.id === withHistory);
+    // link by work email
+    await admin.patch('/api/talents/' + target.id).set(H).send({ email: 'viewer@test.dev' }).expect(200);
+    w = (await viewer.get('/api/workspace').expect(200)).body;
+    expect(w.me).toEqual({ talentId: target.id, how: 'email' });
+    expect(w.trajectory.length).toBeGreaterThan(0);
+    expect(w.trajectory.every((r: { talentId: string }) => r.talentId === target.id)).toBe(true);
+    expect(w.talents.filter((t: { id: string; email: string | null }) => t.id !== target.id).every((t: { email: string | null }) => t.email === null)).toBe(true);
+    expect(w.talents.find((t: { id: string }) => t.id === target.id).email).toBe('viewer@test.dev');
+    // an admin can choose the profile instead
+    const users = (await admin.get('/api/users').expect(200)).body.users;
+    const vic = users.find((u: { email: string }) => u.email === 'viewer@test.dev');
+    expect(vic.link).toEqual({ talentId: target.id, how: 'email' });
+    const other = full.talents.find((t: { id: string; status: string }) => t.id !== target.id && t.status === 'active');
+    await admin.patch('/api/users/' + vic.id).set(H).send({ talentId: other.id }).expect(200);
+    expect((await viewer.get('/api/workspace').expect(200)).body.me).toEqual({ talentId: other.id, how: 'manual' });
+    await admin.patch('/api/users/' + vic.id).set(H).send({ talentId: 'nope' }).expect(400);
+    await admin.patch('/api/users/' + vic.id).set(H).send({ talentId: null }).expect(200);
+    await admin.patch('/api/talents/' + target.id).set(H).send({ email: target.email ?? '' }).expect(200);
+    expect((await viewer.get('/api/workspace').expect(200)).body.me.talentId).toBe(null);
+    // admins and editors still get everyone's details
+    expect((await admin.get('/api/workspace').expect(200)).body.trajectory.length).toBe(full.trajectory.length);
   });
 
   it('validates input', async () => {

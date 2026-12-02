@@ -1,12 +1,34 @@
 import { TITLES } from '../../../shared/constants';
 import { Bars, Heatmap } from '../components/charts';
 import { TalentModal } from '../components/modals';
-import { Card, PageHead, Stat, useModal } from '../components/ui';
-import { useModel } from '../lib/workspace';
+import { Card, PageHead, Stat, statusColor, useModal } from '../components/ui';
+import { useModel, useWorkspace } from '../lib/workspace';
+import { NotLinked } from './TalentDirectory';
 
 export default function Capacity() {
   const m = useModel();
   const modal = useModal();
+  const { viewerView, myTalentId } = useWorkspace();
+  if (viewerView) {
+    const me = myTalentId ? m.talent(myTalentId) : undefined;
+    if (!me) return <><PageHead title="My capacity" desc="Your utilization and availability." /><NotLinked /></>;
+    const open = m.openCapacity().find((x) => x.id === me.id)?.openSlots ?? 0;
+    return (
+      <>
+        <PageHead title="My capacity" desc="Your utilization this year and how much room you have for new work." />
+        <div className="stat-strip">
+          <Stat value={me.util + '%'} label="My utilization" color={statusColor(me.utilStatus)} />
+          <Stat value={me.utilStatus} label="Status" color={statusColor(me.utilStatus)} />
+          <Stat value={`${me.engagementCount} / ${me.projectCapacity}`} label="Engagements / capacity" />
+          <Stat value={open} label="Open project slots" color="var(--ok)" />
+        </div>
+        <Card title="My utilization — this year">
+          <div className="small muted" style={{ marginBottom: 8 }}>Past months: from real engagement dates · ● current month: live · dashed: projected from active engagements · “–”: no engagements that month.</div>
+          <div className="table-wrap"><Heatmap model={m} talents={[me]} onPick={(id) => modal.open(<TalentModal id={id} />)} /></div>
+        </Card>
+      </>
+    );
+  }
   const t = m.talents;
   const byTitle = TITLES.map((title) => {
     const g = t.filter((x) => x.title === title);

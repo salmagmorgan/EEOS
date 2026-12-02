@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import type { Role, User } from '../shared/types.js';
+import type { Role, TalentLink, User } from '../shared/types.js';
 import { type DB, all, one, run } from './db.js';
 
 export const SESSION_COOKIE = 'eeos_session';
@@ -31,8 +31,18 @@ export function validatePassword(pw: string): string | null {
 }
 
 // ---------- users ----------
-export type UserRow = { id: string; name: string; email: string; role: Role; disabled: number; created_at: string; password_hash: string };
-export const userFromRow = (r: UserRow): User => ({ id: r.id, name: r.name, email: r.email, role: r.role, disabled: !!r.disabled, createdAt: r.created_at });
+export type UserRow = { id: string; name: string; email: string; role: Role; disabled: number; created_at: string; password_hash: string; talent_id?: string | null };
+export const userFromRow = (r: UserRow): User => ({ id: r.id, name: r.name, email: r.email, role: r.role, disabled: !!r.disabled, createdAt: r.created_at, talentId: r.talent_id ?? null });
+
+/** The talent profile a sign-in belongs to: the one an admin chose, else the talent with the same work
+    email, else the talent with the same name. */
+export async function talentLink(db: DB, u: Pick<User, 'email' | 'name' | 'talentId'>): Promise<TalentLink> {
+  if (u.talentId && (await one(db, 'SELECT id FROM talents WHERE id=?', [u.talentId]))) return { talentId: u.talentId, how: 'manual' };
+  const byEmail = await one<{ id: string }>(db, "SELECT id FROM talents WHERE lower(email)=lower(?) AND status='active'", [u.email]);
+  if (byEmail) return { talentId: byEmail.id, how: 'email' };
+  const byName = await one<{ id: string }>(db, "SELECT id FROM talents WHERE lower(name)=lower(?) AND status='active'", [u.name.trim()]);
+  return byName ? { talentId: byName.id, how: 'name' } : { talentId: null, how: null };
+}
 
 export async function createUser(db: DB, u: { name: string; email: string; role: Role; password: string }): Promise<User> {
   const id = 'u_' + crypto.randomBytes(8).toString('hex');

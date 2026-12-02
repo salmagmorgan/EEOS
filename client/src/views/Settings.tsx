@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { TEMPLATE_FIELDS, buildProjectEmail, isEmail, parseEmailList, unknownPlaceholders } from '../../../shared/notify';
-import type { NotificationSettings, Role, User } from '../../../shared/types';
+import type { NotificationSettings, Role, TalentLink, User } from '../../../shared/types';
 import { Card, PageHead, Tag, fmtDate } from '../components/ui';
 import { api } from '../lib/api';
 import { useNavigate } from 'react-router-dom';
@@ -49,22 +49,29 @@ export default function Settings() {
 }
 
 function Users({ me }: { me: User }) {
-  const { act } = useWorkspace();
+  const { act, model } = useWorkspace();
   const qc = useQueryClient();
-  const users = useQuery({ queryKey: ['users'], queryFn: () => api.get<{ users: User[] }>('/users') });
+  const users = useQuery({ queryKey: ['users'], queryFn: () => api.get<{ users: (User & { link: TalentLink })[] }>('/users') });
   const [f, setF] = useState({ name: '', email: '', role: 'editor' as Role, password: '' });
   const run = async (fn: () => Promise<unknown>, msg: string) => { const ok = await act(fn, msg); await qc.invalidateQueries({ queryKey: ['users'] }); return ok; };
   return (
     <Card title="Users & access">
-      <div className="small muted" style={{ marginBottom: 10 }}>Viewers can see everything; editors can change engagements, people and capacity; admins also manage users, backups and resets.</div>
+      <div className="small muted" style={{ marginBottom: 10 }}>Viewers see 5 pages, read-only, and only their own capacity (their <b>talent profile</b> — matched by work email or name, or chosen here); editors can change engagements, people and capacity; admins also manage users, backups and resets.</div>
       <div className="table-wrap">
         <table className="data">
-          <thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Since</th><th>Status</th><th /></tr></thead>
+          <thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Talent profile</th><th>Since</th><th>Status</th><th /></tr></thead>
           <tbody>{users.data?.users.map((u) => (
             <tr key={u.id} style={{ cursor: 'default' }}>
               <td><b>{u.name}</b>{u.id === me.id && <span className="muted small"> (you)</span>}</td><td>{u.email}</td>
               <td><select className="inline-input" value={u.role} disabled={u.id === me.id} onChange={(e) => run(() => api.patch(`/users/${u.id}`, { role: e.target.value }), 'Access updated')}>
                 <option value="viewer">Viewer</option><option value="editor">Editor</option><option value="admin">Admin</option></select></td>
+              <td>
+                <select className="inline-input" value={u.talentId ?? ''} onChange={(e) => run(() => api.patch(`/users/${u.id}`, { talentId: e.target.value || null }), 'Talent profile updated')}>
+                  <option value="">{u.link.how && u.link.how !== 'manual' ? `Auto: ${model.name(u.link.talentId)} (${u.link.how})` : 'Auto: no match'}</option>
+                  {model.talents.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </select>
+                {u.role === 'viewer' && !u.link.talentId && <div className="small" style={{ color: 'var(--warn)' }}>Not linked — this viewer sees no capacity</div>}
+              </td>
               <td>{fmtDate(u.createdAt)}</td>
               <td>{u.disabled ? <Tag className="tag-danger">Disabled</Tag> : <Tag className="tag-ok">Active</Tag>}</td>
               <td>{u.id !== me.id && (

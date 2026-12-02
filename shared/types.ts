@@ -9,7 +9,12 @@ export interface User {
   role: Role;
   disabled: boolean;
   createdAt: string;
+  /** Talent profile chosen by an admin for this sign-in (null = match by email, then name). */
+  talentId?: string | null;
 }
+
+/** How a sign-in is linked to a talent profile. */
+export type TalentLink = { talentId: string | null; how: 'manual' | 'email' | 'name' | null };
 
 export type TalentStatus = 'active' | 'removed' | 'alumni';
 
@@ -192,6 +197,8 @@ export interface WorkspaceData {
   trajectory: TrajectoryRow[];
   meetingNotes?: MeetingNote[];
   milestones?: Milestone[];
+  /** The signed-in person's own talent profile, when their sign-in is linked to one. */
+  me?: TalentLink;
 }
 
 /** Portable seed format used by `npm run seed` and the artifact importer. */
