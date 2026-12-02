@@ -4,10 +4,12 @@ import { TEMPLATE_FIELDS, buildProjectEmail, isEmail, parseEmailList, unknownPla
 import type { NotificationSettings, Role, User } from '../../../shared/types';
 import { Card, PageHead, Tag, fmtDate } from '../components/ui';
 import { api } from '../lib/api';
+import { useNavigate } from 'react-router-dom';
 import { useWorkspace } from '../lib/workspace';
 
 export default function Settings() {
-  const { user, isAdmin, act, setUser } = useWorkspace();
+  const { user, isAdmin, act, setUser, setPreviewingViewer } = useWorkspace();
+  const navigate = useNavigate();
   const [name, setName] = useState(user.name);
   const [pw, setPw] = useState({ current: '', next: '' });
   return (
@@ -33,6 +35,14 @@ export default function Settings() {
         </Card>
       </div>
       {(isAdmin || user.role === 'editor') && <ProjectEmails />}
+      {isAdmin && (
+        <Card title="👁 Viewer view" style={{ marginBottom: 16 }}>
+          <div className="row" style={{ justifyContent: 'space-between', gap: 12 }}>
+            <div className="small muted" style={{ flex: 1, minWidth: 220, lineHeight: 1.5 }}>Viewers see 5 pages only: Executive Dashboard, Engagement Lifecycle, Engagement Status, Talent Directory and Capacity Intelligence, read-only. Preview exactly what they see — only your screen changes.</div>
+            <button className="btn btn-primary btn-sm" onClick={() => { setPreviewingViewer(true); navigate('/'); }}>👁 Preview as viewer</button>
+          </div>
+        </Card>
+      )}
       {isAdmin && <Users me={user} />}
     </>
   );
