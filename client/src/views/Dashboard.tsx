@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Bars, Donut, Heatmap, LineChart, StageStrip } from '../components/charts';
 import { EngagementListModal, TalentListModal, TalentModal } from '../components/modals';
 import { Card, Empty, useModal } from '../components/ui';
 import { stageLabel } from '../../../shared/schedule';
-import { useModel, useWorkspace } from '../lib/workspace';
+import { useGo, useModel, useWorkspace } from '../lib/workspace';
 
 export const UTIL_BUCKETS = [
   { key: 'Underutilized', label: 'Underutilized (<75%)', color: '#B1A7DA' },
@@ -16,7 +15,9 @@ export const UTIL_BUCKETS = [
 
 export default function Dashboard() {
   const m = useModel();
-  const nav = useNavigate();
+  const nav = useGo();
+  const { canSee, viewerView } = useWorkspace();
+  const link = (to: string, label: string) => (canSee(to) ? <span style={{ cursor: 'pointer' }} onClick={() => nav(to)}>{label}</span> : undefined);
   const modal = useModal();
   const years = m.trendYears();
   const [year, setYear] = useState(m.now.getUTCFullYear());
@@ -39,10 +40,10 @@ export default function Dashboard() {
     <>
       <div className="kpi-grid">
         {kpis.map((k) => (
-          <div key={k.label} className="card kpi-card" style={{ cursor: 'pointer' }} onClick={() => nav(k.to)}>
+          <div key={k.label} className="card kpi-card" style={{ cursor: canSee(k.to) ? 'pointer' : 'default' }} onClick={() => nav(k.to)}>
             <div className="kpi-label">{k.label}</div>
             <div className="kpi-row"><div className="kpi-value">{k.value}</div><div className={'kpi-icon' + (k.danger ? ' danger' : '')}>{k.icon}</div></div>
-            <span className="kpi-link">View details →</span>
+            {canSee(k.to) && <span className="kpi-link">View details →</span>}
           </div>
         ))}
       </div>
@@ -55,9 +56,9 @@ export default function Dashboard() {
           <Donut buckets={UTIL_BUCKETS.map((b) => ({ ...b, count: t.filter((x) => x.utilStatus === b.key).length, members: t.filter((x) => x.utilStatus === b.key).map((x) => `${x.name} · ${x.util}%`) }))}
             onPick={(key, label) => modal.open(<TalentListModal title={label} ids={t.filter((x) => x.utilStatus === key).map((x) => x.id)} />)} />
         </Card>
-        <Card title="Alerts" sub={<span style={{ cursor: 'pointer' }} onClick={() => nav('/traffic/monitor')}>Monitor →</span>}>
+        <Card title="Alerts" sub={link('/traffic/monitor', 'Monitor →')}>
           {alerts.length ? alerts.slice(0, 6).map((a, i) => (
-            <div key={i} className="alert-item" style={{ cursor: a.link ? 'pointer' : undefined }} onClick={() => a.link && nav(a.link)}>
+            <div key={i} className="alert-item" style={{ cursor: a.link && canSee(a.link) ? 'pointer' : undefined }} onClick={() => a.link && nav(a.link)}>
               <div className="alert-ic" style={{ background: a.tone === 'danger' ? 'var(--danger-dim)' : 'var(--accent-glow)', color: a.tone === 'danger' ? 'var(--danger)' : 'var(--accent)' }}>{a.icon}</div>
               <div style={{ flex: 1 }}><div className="alert-title">{a.title}</div><div className="alert-desc">{a.desc}</div></div>
             </div>
@@ -65,10 +66,10 @@ export default function Dashboard() {
         </Card>
       </div>
       <div className="row-3b">
-        <Card title="Engagements by lifecycle stage" sub={<span style={{ cursor: 'pointer' }} onClick={() => nav('/engagements/lifecycle')}>Lifecycle →</span>}>
+        <Card title="Engagements by lifecycle stage" sub={link('/engagements/lifecycle', 'Lifecycle →')}>
           <StageStrip counts={stageCounts} onPick={(id) => modal.open(<EngagementListModal title={`In stage: ${stageLabel(id)}`} ids={m.active.filter((e) => e.stage === id).map((e) => e.id)} />)} />
         </Card>
-        <Card title="Top clients (active engagements)" sub={<span style={{ cursor: 'pointer' }} onClick={() => nav('/clients')}>Portfolio →</span>}>
+        <Card title="Top clients (active engagements)" sub={link('/clients', 'Portfolio →')}>
           {topClients.length ? <Bars rows={topClients.map((c) => ({ label: c.name, value: c.active }))} /> : <Empty>No active client work.</Empty>}
         </Card>
         <Card title="Recommended talent">
@@ -86,14 +87,17 @@ export default function Dashboard() {
           ) : <Empty>Every active engagement has a team — no staffing gaps.</Empty>}
         </Card>
       </div>
-      <MeetingPanel />
+      {!viewerView && <MeetingPanel />}
       <div className="row-2">
-        <Card title="Utilization heatmap — busiest people" sub={<span style={{ cursor: 'pointer' }} onClick={() => nav('/traffic/capacity')}>All talents →</span>}>
+        <Card title="Utilization heatmap — busiest people" sub={link('/traffic/capacity', 'All talents →')}>
           <div className="table-wrap"><Heatmap model={m} talents={featured} onPick={(id) => modal.open(<TalentModal id={id} />)} /></div>
         </Card>
-        <Card title="Quick actions">
+        <Card title={viewerView ? 'Go to' : 'Quick actions'}>
           <div className="qa-grid">
-            {[['＋', 'New engagement', '/engagements/new'], ['🔁', 'Team suggestions', '/engagements/suggestions'], ['📅', 'Capacity planner', '/traffic/planner'], ['◔', 'Utilization & burnout', '/traffic/monitor'], ['✨', 'Ask the Copilot', '/copilot'], ['⬇', 'Export data', '/reports/export']].map(([ic, label, to]) => (
+            {(viewerView
+              ? [['📊', 'Engagement status', '/engagements/status'], ['🔄', 'Engagement lifecycle', '/engagements/lifecycle'], ['👥', 'Talent directory', '/talents'], ['◔', 'Capacity intelligence', '/traffic/capacity']]
+              : [['＋', 'New engagement', '/engagements/new'], ['🔁', 'Team suggestions', '/engagements/suggestions'], ['📅', 'Capacity planner', '/traffic/planner'], ['◔', 'Utilization & burnout', '/traffic/monitor'], ['✨', 'Ask the Copilot', '/copilot'], ['⬇', 'Export data', '/reports/export']]
+            ).map(([ic, label, to]) => (
               <button key={to} className="qa-btn" onClick={() => nav(to)}><div className="qic">{ic}</div>{label}</button>
             ))}
           </div>
@@ -106,7 +110,7 @@ export default function Dashboard() {
 /** Status from the latest Engagement Updates Meeting notes, linked to the meeting page. */
 function MeetingPanel() {
   const { model: m, data } = useWorkspace();
-  const nav = useNavigate();
+  const nav = useGo();
   const latest = new Map<string, { key: string; rag: string; notes: string; id: string }>();
   for (const n of data.meetingNotes ?? []) {
     const cur = latest.get(n.engagementId);

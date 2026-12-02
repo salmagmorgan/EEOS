@@ -21,9 +21,9 @@ export function copilotRoutes(db: DB, opts: { apiKey?: string; model: string }):
   const r = Router();
   const client = opts.apiKey ? new Anthropic({ apiKey: opts.apiKey }) : null;
 
-  r.get('/copilot/status', requireRole('viewer'), route(() => ({ enabled: !!client, model: opts.model })));
+  r.get('/copilot/status', requireRole('editor'), route(() => ({ enabled: !!client, model: opts.model })));
 
-  r.post('/copilot', requireRole('viewer'), route(async (req, res) => {
+  r.post('/copilot', requireRole('editor'), route(async (req, res) => {
     const body = parse(z.object({
       messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().min(1).max(8000) })).min(1).max(30),
     }), req.body);

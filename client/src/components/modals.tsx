@@ -64,7 +64,7 @@ export function TeamPicker({ model, leadId, teamIds, supervisorId, onChange }: {
 
 // ---------------- engagement ----------------
 export function EngagementModal({ id, initialTab = 'overview' }: { id: string; initialTab?: 'overview' | 'team' | 'schedule' | 'details' }) {
-  const { model, canEdit, act, data } = useWorkspace();
+  const { model, canEdit, act, data, viewerView } = useWorkspace();
   const modal = useModal();
   const navigate = useNavigate();
   const e = model.engagement(id);
@@ -107,7 +107,7 @@ export function EngagementModal({ id, initialTab = 'overview' }: { id: string; i
         {e.status === 'deleted' && <Tag className="tag-danger">Deleted</Tag>}
         {(() => {
           const notes = (data.meetingNotes ?? []).filter((n) => n.engagementId === e.id).sort((a, b) => b.date.localeCompare(a.date));
-          if (e.status === 'deleted' || (!notes.length && bucket !== 'active')) return null;
+          if (viewerView || e.status === 'deleted' || (!notes.length && bucket !== 'active')) return null;
           const last = notes[0];
           const color = !last ? 'var(--text-faint)' : last.rag === 'on-track' ? 'var(--ok)' : last.rag === 'at-risk' ? '#F0A54A' : 'var(--danger)';
           return (
@@ -142,9 +142,11 @@ export function EngagementModal({ id, initialTab = 'overview' }: { id: string; i
               </div>
             </div>
           )}
+          {!viewerView && <>
           <div className="sub-label">💰 Profitability</div>
           <Financials e={e} editable={canEdit && e.status !== 'deleted'} />
-          {fin && (
+          </>}
+          {fin && !viewerView && (
             <div className="stat-strip" style={{ marginTop: 10 }}>
               <Stat value={fmtMoney(fin.price)} label="Selling price" />
               <Stat value={fmtMoney(fin.cost)} label="Cost" />

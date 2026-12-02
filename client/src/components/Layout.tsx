@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { VIEWER_ACCOUNT_PAGE } from '../../../shared/constants';
 import { api } from '../lib/api';
-import { useWorkspace } from '../lib/workspace';
+import { useGo, useWorkspace } from '../lib/workspace';
 import { AddTalentModal, ClientModal, EngagementModal, TalentModal } from './modals';
 import { Avatar, useModal } from './ui';
 
@@ -51,7 +52,9 @@ function readCollapsed(): string[] {
 }
 
 function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }) {
-  const { canEdit } = useWorkspace();
+  const { canEdit, canSee, viewerView } = useWorkspace();
+  // Viewers only get their pages (their account page stays in the name menu); groups left empty disappear.
+  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((it) => canSee(it.to) && !(viewerView && it.to === VIEWER_ACCOUNT_PAGE)) })).filter((g) => g.items.length);
   const modal = useModal();
   const loc = useLocation();
   // Menu groups can be folded; the choice is remembered on this device.
@@ -61,7 +64,7 @@ function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }
     try { localStorage.setItem(NAV_KEY, JSON.stringify(next)); } catch { /* private mode */ }
     return next;
   });
-  const allGroups = NAV.filter((g) => g.group).map((g) => g.group!);
+  const allGroups = groups.filter((g) => g.group).map((g) => g.group!);
   return (
     <aside className={'sidebar' + (open ? ' mobile-open' : '')}>
       <div className="brand">
@@ -75,7 +78,7 @@ function Sidebar({ open, onNavigate }: { open: boolean; onNavigate: () => void }
             {collapsed.length < allGroups.length ? '▴ Collapse all' : '▾ Expand all'}
           </button>
         </div>
-        {NAV.map((g, gi) => {
+        {groups.map((g, gi) => {
           const here = g.items.some((it) => it.to === loc.pathname);
           const folded = !!g.group && collapsed.includes(g.group) && !here;
           return (
@@ -142,7 +145,7 @@ function Search() {
 
 function Notifications() {
   const { model } = useWorkspace();
-  const nav = useNavigate();
+  const nav = useGo();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useClickOutside(ref, () => setOpen(false));
@@ -166,7 +169,7 @@ function Notifications() {
 }
 
 function UserMenu() {
-  const { user, setUser } = useWorkspace();
+  const { user, setUser, previewingViewer, setPreviewingViewer } = useWorkspace();
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -179,6 +182,9 @@ function UserMenu() {
       {open && (
         <div className="user-menu" onClick={(e) => e.stopPropagation()}>
           <button onClick={() => { setOpen(false); nav('/admin/settings'); }}>⚙ Settings & password</button>
+          {user.role === 'admin' && (
+            <button onClick={() => { setOpen(false); setPreviewingViewer(!previewingViewer); nav('/'); }}>{previewingViewer ? '✖ Exit viewer preview' : '👁 Preview as viewer'}</button>
+          )}
           <button onClick={async () => { await api.post('/auth/logout'); setUser(null); }}>↪ Sign out</button>
         </div>
       )}
@@ -187,8 +193,9 @@ function UserMenu() {
 }
 
 export function Layout() {
-  const { data, live, canEdit, act, refresh, user } = useWorkspace();
+  const { data, live, canEdit, act, refresh, user, viewerView, previewingViewer, setPreviewingViewer, canSee } = useWorkspace();
   const loc = useLocation();
+  const navigate = useNavigate();
   const [menu, setMenu] = useState(false);
   const [spin, setSpin] = useState(false);
   const page = NAV.flatMap((g) => g.items.map((i) => ({ ...i, group: g.group ?? 'Engagement Excellence OS' }))).find((i) => i.to === loc.pathname);
@@ -224,8 +231,13 @@ export function Layout() {
             <g className="wm-ribbon-a"><path d="M -100,420 C 150,300 300,520 500,400 C 700,280 800,500 1000,380 C 1150,300 1250,340 1400,260" fill="none" stroke="url(#wmGrad1)" strokeWidth="34" strokeLinecap="round" opacity="0.85" /></g>
             <g className="wm-ribbon-b"><path d="M -100,560 C 150,470 320,610 520,520 C 720,430 850,600 1050,510 C 1180,450 1280,480 1400,420" fill="none" stroke="url(#wmGrad2)" strokeWidth="22" strokeLinecap="round" opacity="0.6" /></g>
           </svg>
+          {previewingViewer && (
+            <div className="viewer-banner preview">👁 <b>Viewer preview</b> — this is exactly what viewers see: 5 pages, read-only.
+              <button className="btn btn-sm" onClick={() => { setPreviewingViewer(false); navigate('/'); }}>Exit preview</button>
+            </div>
+          )}
           {user.role === 'viewer' && <div className="viewer-banner">👁 View-only access. Ask an admin for editor access to make changes.</div>}
-          <section className="view"><Outlet /></section>
+          <section className="view">{viewerView && !canSee(loc.pathname) ? <Navigate to="/" replace /> : <Outlet />}</section>
         </div>
       </main>
     </div>

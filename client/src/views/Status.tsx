@@ -10,7 +10,7 @@ import { api } from '../lib/api';
 import { useWorkspace } from '../lib/workspace';
 
 export default function Status() {
-  const { model: m, canEdit, act, data } = useWorkspace();
+  const { model: m, canEdit, act, data, viewerView } = useWorkspace();
   const modal = useModal();
   const navigate = useNavigate();
   // Latest Engagement Updates Meeting notes per engagement.
@@ -93,7 +93,7 @@ export default function Status() {
         <div className="table-wrap">
           {rows.length ? (
             <table className="data">
-              <thead><tr><th>Engagement</th><th>Status</th><th>Client</th><th>Stage</th><th>Lead</th><th>Health</th><th>Priority</th><th>Timeline</th><th>Latest update</th>{canEdit && <th>Action</th>}</tr></thead>
+              <thead><tr><th>Engagement</th><th>Status</th><th>Client</th><th>Stage</th><th>Lead</th><th>Health</th><th>Priority</th><th>Timeline</th>{!viewerView && <th>Latest update</th>}{canEdit && <th>Action</th>}</tr></thead>
               <tbody>
                 {rows.map((e) => {
                   const bucket = m.bucket(e);
@@ -107,7 +107,7 @@ export default function Status() {
                       <td>{bucket === 'active' ? <Tag className={healthClass(h)}>{h}</Tag> : '—'}</td>
                       <td>{bucket === 'active' ? <Tag className={priorityClass(m.priority(e))}>{m.priority(e)}</Tag> : '—'}</td>
                       <td>{bucket !== 'active' || !info ? '—' : info.isComplete ? <Tag className="tag-ok">✅ Complete</Tag> : info.daysLeft === null ? <span className="small muted">No end date</span> : <Tag className={info.daysLeft < 0 ? 'tag-danger' : info.closingSoon ? 'tag-warn' : 'tag-neutral'}>{info.daysLeft < 0 ? `${-info.daysLeft}d overdue` : `${info.daysLeft}d left`}</Tag>}{bucket === 'active' && <div className="small muted">{e.customCps?.length ? '📤 CPS' : 'No CPS'}</div>}</td>
-                      <td onClick={(x) => x.stopPropagation()}>
+                      {!viewerView && <td onClick={(x) => x.stopPropagation()}>
                         {(() => {
                           const ln = lastNote.get(e.id);
                           if (!ln && bucket !== 'active') return <span className="small muted">—</span>;
@@ -119,7 +119,7 @@ export default function Status() {
                             </button>
                           );
                         })()}
-                      </td>
+                      </td>}
                       {canEdit && (
                         <td onClick={(x) => x.stopPropagation()}>
                           {bucket === 'historical' ? <span className="small muted">Read only</span> : (

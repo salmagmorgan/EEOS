@@ -1,4 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import { viewerCanSee } from '../../../shared/constants';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { buildModel, type Model } from '../../../shared/engine';
 import type { User, WorkspaceData } from '../../../shared/types';
@@ -9,6 +11,13 @@ interface WorkspaceCtx {
   user: User;
   canEdit: boolean;
   isAdmin: boolean;
+  /** Viewer layout: only the viewer pages (a real viewer, or an admin previewing the viewer view). */
+  viewerView: boolean;
+  /** An admin is previewing what viewers see. */
+  previewingViewer: boolean;
+  setPreviewingViewer: (on: boolean) => void;
+  /** Whether this person may open a page (path). */
+  canSee: (path: string) => boolean;
   model: Model;
   data: WorkspaceData;
   live: boolean;
@@ -32,6 +41,15 @@ export function WorkspaceProvider({ user, setUser, children }: { user: User; set
   const toast = useToast();
   const [live, setLive] = useState(true);
   const [tick, setTick] = useState(0);
+  const [previewingViewer, setPreview] = useState<boolean>(() => {
+    try { return user.role === 'admin' && sessionStorage.getItem('eeos.previewViewer') === '1'; } catch { return false; }
+  });
+  const setPreviewingViewer = useCallback((on: boolean) => {
+    setPreview(on);
+    try { if (on) sessionStorage.setItem('eeos.previewViewer', '1'); else sessionStorage.removeItem('eeos.previewViewer'); } catch { /* private mode */ }
+  }, []);
+  const viewerView = user.role === 'viewer' || previewingViewer;
+  const canSee = useCallback((path: string) => !viewerView || viewerCanSee(path), [viewerView]);
   const query = useQuery({ queryKey: ['workspace'], queryFn: () => api.get<WorkspaceData>('/workspace'), staleTime: 60_000 });
 
   // Teammates' changes: check the workspace version every few seconds (while the tab is visible)
@@ -82,8 +100,15 @@ export function WorkspaceProvider({ user, setUser, children }: { user: User; set
   if (!model || !query.data) return <div className="empty-state">Loading EEOS…</div>;
 
   return (
-    <Ctx.Provider value={{ user, canEdit: user.role !== 'viewer', isAdmin: user.role === 'admin', model, data: query.data, live, act, refresh, setUser }}>
+    <Ctx.Provider value={{ user, canEdit: !viewerView && user.role !== 'viewer', isAdmin: !viewerView && user.role === 'admin', viewerView, previewingViewer, setPreviewingViewer, canSee, model, data: query.data, live, act, refresh, setUser }}>
       {children}
     </Ctx.Provider>
   );
+}
+
+/** navigate() that ignores pages this person can't open (viewers). */
+export function useGo() {
+  const navigate = useNavigate();
+  const { canSee } = useWorkspace();
+  return useCallback((path: string) => { if (canSee(path)) navigate(path); }, [navigate, canSee]);
 }

@@ -46,7 +46,7 @@ export function notificationRoutes(db: DB, mailer: Mailer): Router {
   }));
 
   /** Preview, or (re)send, the new-project email for an engagement. */
-  r.get('/engagements/:id/notify', requireRole('viewer'), route(async (req) => ({ email: await composeProjectEmail(db, req.params.id), sender: mailer.from })));
+  r.get('/engagements/:id/notify', requireRole('editor'), route(async (req) => ({ email: await composeProjectEmail(db, req.params.id), sender: mailer.from })));
   r.post('/engagements/:id/notify', requireRole('editor'), route(async (req) => ({ result: await sendProjectEmail(db, mailer, req.params.id, me(req), { force: true }) })));
 
   /** Record that someone opened the ready-made email in their own mail app (one-click mode). */

@@ -97,3 +97,12 @@ export const UTIL_BANDS = { optimal: 75, atCapacity: 91, over: 100 };
 
 /** Leaders on this many concurrent engagements raise a rotation alert. */
 export const LEADER_CONCENTRATION_THRESHOLD = 3;
+
+/** Pages a viewer can open (everything else is hidden from their menu and blocked). The account page
+    (/admin/settings) stays reachable so viewers can change their own password. */
+export const VIEWER_PAGES = ['/', '/engagements/lifecycle', '/engagements/status', '/talents', '/traffic/capacity'] as const;
+export const VIEWER_ACCOUNT_PAGE = '/admin/settings';
+export function viewerCanSee(path: string): boolean {
+  const p = path.split(/[?#]/)[0].replace(/\/+$/, '') || '/';
+  return (VIEWER_PAGES as readonly string[]).includes(p) || p === VIEWER_ACCOUNT_PAGE;
+}

@@ -13,12 +13,17 @@ export function workspaceRoutes(db: DB, opts: { demoSeedPath: string }): Router 
   const r = Router();
   const viewer = requireRole('viewer');
 
-  r.get('/workspace', viewer, route(() => readWorkspace(db)));
+  // Viewers get only what their pages show: no meeting notes, milestones or financials.
+  r.get('/workspace', viewer, route(async (req) => {
+    const w = await readWorkspace(db);
+    if (req.user?.role !== 'viewer') return w;
+    return { ...w, meetingNotes: [], milestones: [], engagements: w.engagements.map((e) => ({ ...e, price: null, cost: null })) };
+  }));
   // Cheap change check the web app polls to pick up teammates' edits.
   r.get('/version', viewer, route(() => readVersion(db)));
 
   // ---- audit trail & undo ----
-  r.get('/audit', viewer, route(async (req) => ({
+  r.get('/audit', requireRole('editor'), route(async (req) => ({
     entries: await listAudit(db, { q: String(req.query.q ?? ''), user: String(req.query.user ?? ''), limit: Number(req.query.limit ?? 300) }),
     people: await auditPeople(db),
     lastUndoable: req.user ? await lastUndoable(db, req.user.id) : null,
@@ -35,7 +40,7 @@ export function workspaceRoutes(db: DB, opts: { demoSeedPath: string }): Router 
   }));
 
   // ---- CSV exports (computed with the same engine as the UI) ----
-  r.get('/export/:kind.csv', viewer, route(async (req, res) => {
+  r.get('/export/:kind.csv', requireRole('editor'), route(async (req, res) => {
     const m = buildModel(await readWorkspace(db));
     let csv: string;
     switch (req.params.kind) {

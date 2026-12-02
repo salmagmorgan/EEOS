@@ -258,6 +258,23 @@ describe.each([
     await admin.delete('/api/meeting-notes/nope').set(H).expect(404);
   });
 
+  it('gives viewers only what their pages show', async () => {
+    const w = (await viewer.get('/api/workspace').expect(200)).body;
+    expect(w.meetingNotes).toEqual([]);
+    expect(w.milestones).toEqual([]);
+    expect(w.engagements.every((e: { price: unknown; cost: unknown }) => e.price === null && e.cost === null)).toBe(true);
+    expect(w.talents.length).toBeGreaterThan(0);
+    const full = (await admin.get('/api/workspace').expect(200)).body;
+    expect(full.engagements.some((e: { price: unknown }) => e.price !== null)).toBe(true);
+    await viewer.get('/api/audit').expect(403);
+    await viewer.get('/api/export/engagements.csv').expect(403);
+    await viewer.get('/api/copilot/status').expect(403);
+    await viewer.post('/api/copilot').set('X-EEOS', '1').send({ messages: [{ role: 'user', content: 'hi' }] }).expect(403);
+    await viewer.get(`/api/engagements/${w.engagements[0].id}/notify`).expect(403);
+    await viewer.get('/api/version').expect(200);
+    await viewer.get('/api/auth/me').expect(200);
+  });
+
   it('validates input', async () => {
     const res = await admin.post('/api/engagements').set('X-EEOS', '1').send({ name: '', client: 'C', sector: 'S', scope: 'Research', leadId: 'nobody' });
     expect(res.status).toBe(400);
@@ -272,7 +289,7 @@ describe.each([
   });
 
   it('exports CSV', async () => {
-    const res = await viewer.get('/api/export/talents.csv').expect(200);
+    const res = await admin.get('/api/export/talents.csv').expect(200);
     expect(res.headers['content-type']).toMatch(/text\/csv/);
     expect(res.text).toContain('name,title,department');
   });
