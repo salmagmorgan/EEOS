@@ -3,6 +3,7 @@ import { Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-route
 import { VIEWER_ACCOUNT_PAGE } from '../../../shared/constants';
 import { api } from '../lib/api';
 import { useGo, useWorkspace } from '../lib/workspace';
+import { updateNow, useNewVersion } from '../lib/appVersion';
 import { AddTalentModal, ClientModal, EngagementModal, TalentModal } from './modals';
 import { Avatar, useModal } from './ui';
 
@@ -196,6 +197,7 @@ export function Layout() {
   const { data, live, canEdit, act, refresh, user, viewerView, previewingViewer, setPreviewingViewer, canSee } = useWorkspace();
   const loc = useLocation();
   const navigate = useNavigate();
+  const outdated = useNewVersion();
   const [menu, setMenu] = useState(false);
   const [spin, setSpin] = useState(false);
   const page = NAV.flatMap((g) => g.items.map((i) => ({ ...i, group: g.group ?? 'Engagement Excellence OS' }))).find((i) => i.to === loc.pathname);
@@ -231,6 +233,12 @@ export function Layout() {
             <g className="wm-ribbon-a"><path d="M -100,420 C 150,300 300,520 500,400 C 700,280 800,500 1000,380 C 1150,300 1250,340 1400,260" fill="none" stroke="url(#wmGrad1)" strokeWidth="34" strokeLinecap="round" opacity="0.85" /></g>
             <g className="wm-ribbon-b"><path d="M -100,560 C 150,470 320,610 520,520 C 720,430 850,600 1050,510 C 1180,450 1280,480 1400,420" fill="none" stroke="url(#wmGrad2)" strokeWidth="22" strokeLinecap="round" opacity="0.6" /></g>
           </svg>
+          {outdated && (
+            <div className="update-banner" role="status">
+              <span>✨ A new version of EEOS is ready.</span>
+              <button className="btn btn-primary btn-sm" onClick={updateNow}>Update now</button>
+            </div>
+          )}
           {previewingViewer && (
             <div className="viewer-banner preview">👁 <b>Viewer preview</b> — this is exactly what viewers see: 5 pages, read-only.
               <button className="btn btn-sm" onClick={() => { setPreviewingViewer(false); navigate('/'); }}>Exit preview</button>

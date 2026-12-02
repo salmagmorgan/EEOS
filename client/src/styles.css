@@ -773,3 +773,5 @@ button.mtg-member:hover{border-color:var(--accent);transform:translateY(-1px);}
   .user-menu{left:0;right:auto;width:min(280px, calc(100vw - 32px));top:52px;padding:8px;}
   .user-menu button{font-size:15px;padding:13px 12px;}
 }
+
+.update-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;margin-bottom:14px;border-radius:12px;background:linear-gradient(90deg,var(--accent-dim),var(--panel));border:1px solid var(--accent);font-size:13px;font-weight:600;}
